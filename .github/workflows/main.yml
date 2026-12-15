@@ -39,25 +39,49 @@ jobs:
       - name: Verify Xray library
         run: |
           test -s app/libs/libXray.aar
-          unzip -l app/libs/libXray.aar
+          unzip -t app/libs/libXray.aar
+
+      - name: Diagnose Android manifest
+        run: |
+          echo "===== MANIFEST CONTENTS ====="
+          nl -ba app/src/main/AndroidManifest.xml
+
+          echo "===== XML VALIDATION ====="
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          path = "app/src/main/AndroidManifest.xml"
+
+          try:
+              ET.parse(path)
+              print("XML is well-formed.")
+          except ET.ParseError as error:
+              print("XML PARSING FAILED:")
+              print(error)
+              raise
+          PY
 
       - name: Inspect Xray Android API
         run: |
           mkdir -p /tmp/xray-inspect
           cd /tmp/xray-inspect
           unzip -q "$GITHUB_WORKSPACE/app/libs/libXray.aar"
+
           echo "===== AAR CONTENTS ====="
           find . -type f | sort
-          echo "===== JAVA CLASSES ====="
-          jar tf classes.jar | grep '\.class$' || true
+
           echo "===== LIBXRAY API ====="
-          for c in $(jar tf classes.jar | grep '\.class$' | grep -v '\$' | sed 's#/#.#g;s#\.class$##'); do
-            echo "----- $c -----"
-            javap -classpath classes.jar -public "$c" || true
-          done
+          if [ -f classes.jar ]; then
+            for c in $(jar tf classes.jar | grep '\.class$' | grep -v '\$' | sed 's#/#.#g;s#\.class$##'); do
+              echo "----- $c -----"
+              javap -classpath classes.jar -public "$c" || true
+            done
+          else
+            echo "classes.jar not found"
+          fi
 
       - name: Build APK
-        run: gradle assembleDebug -Pandroid.useAndroidX=true
+        run: gradle assembleDebug --stacktrace --info -Pandroid.useAndroidX=true
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
