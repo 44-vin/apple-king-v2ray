@@ -1,0 +1,9 @@
+
+<resources>
+    <string name="app_name">Apple King V2Ray</string>
+    <string name="app_subtitle">Premium VPN</string>
+    <string name="connection_status">Disconnected</string>
+    <string name="connect">CONNECT</string>
+    <string name="disconnect">DISCONNECT</string>
+    <string name="import_config">Import Configuration</string>
+</resources>
