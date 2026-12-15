@@ -27,10 +27,10 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Create library folder
+      - name: Prepare Xray library
         run: mkdir -p app/libs
 
-      - name: Download Xray Android library
+      - name: Download Xray library
         run: |
           curl --fail --location --retry 3 \
             -o app/libs/libXray.aar \
@@ -39,7 +39,22 @@ jobs:
       - name: Verify Xray library
         run: |
           test -s app/libs/libXray.aar
-          unzip -l app/libs/libXray.aar | head -20
+          unzip -l app/libs/libXray.aar
+
+      - name: Inspect Xray Android API
+        run: |
+          mkdir -p /tmp/xray-inspect
+          cd /tmp/xray-inspect
+          unzip -q "$GITHUB_WORKSPACE/app/libs/libXray.aar"
+          echo "===== AAR CONTENTS ====="
+          find . -type f | sort
+          echo "===== JAVA CLASSES ====="
+          jar tf classes.jar | grep '\.class$' || true
+          echo "===== LIBXRAY API ====="
+          for c in $(jar tf classes.jar | grep '\.class$' | grep -v '\$' | sed 's#/#.#g;s#\.class$##'); do
+            echo "----- $c -----"
+            javap -classpath classes.jar -public "$c" || true
+          done
 
       - name: Build APK
         run: gradle assembleDebug -Pandroid.useAndroidX=true
