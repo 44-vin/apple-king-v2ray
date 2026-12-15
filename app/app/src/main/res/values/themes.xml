@@ -1,0 +1,11 @@
+
+<resources>
+    <style name="AppleKingTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/apple_gold</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">@color/apple_black</item>
+        <item name="android:navigationBarColor">@color/apple_black</item>
+        <item name="android:windowBackground">@color/apple_black</item>
+    </style>
+</resources>
