@@ -5,14 +5,12 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.net.VpnService
+import android.net.Uri
 import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Typeface
 import android.view.Gravity
-import android.widget.LinearLayout
-import android.widget.TextView
-import android.widget.Toast
-import android.net.Uri
+import android.widget.*
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -21,30 +19,34 @@ class MainActivity : Activity() {
     private val gold = Color.rgb(230, 183, 76)
     private val dark = Color.rgb(10, 13, 23)
     private val panel = Color.rgb(25, 30, 43)
+    private val muted = Color.LTGRAY
 
     private val prefs by lazy {
         getSharedPreferences("apple_king_configs", MODE_PRIVATE)
     }
 
     private val configs = mutableListOf<JSONObject>()
+    private val logs = mutableListOf<String>()
+
     private var selectedIndex = -1
+    private lateinit var page: LinearLayout
 
-    private lateinit var status: TextView
-    private lateinit var configName: TextView
-
-    private val pickConfig = 200
-    private val vpnPermission = 100
+    companion object {
+        const val PICK_CONFIG = 200
+        const val VPN_PERMISSION = 100
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         loadConfigs()
-        buildHome()
+        loadLogs()
+        showScreen("HOME")
     }
 
-    private fun makeText(
+    private fun label(
         value: String,
-        size: Float,
-        color: Int,
+        size: Float = 14f,
+        color: Int = Color.WHITE,
         bold: Boolean = false
     ): TextView {
         return TextView(this).apply {
@@ -52,145 +54,517 @@ class MainActivity : Activity() {
             textSize = size
             setTextColor(color)
             gravity = Gravity.CENTER
+            setPadding(12, 12, 12, 12)
             if (bold) typeface = Typeface.DEFAULT_BOLD
-            setPadding(12, 14, 12, 14)
         }
     }
 
-    private fun makeButton(
+    private fun button(
         value: String,
         action: () -> Unit
     ): TextView {
-        return makeText(value, 15f, Color.WHITE, true).apply {
+        return label(value, 14f, Color.WHITE, true).apply {
             setBackgroundColor(panel)
             isClickable = true
             isFocusable = true
-            minimumHeight = 62
+            minHeight = 58
             setOnClickListener { action() }
         }
     }
 
-    private fun fullWidth(): LinearLayout.LayoutParams {
-        return LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
-            setMargins(0, 7, 0, 7)
-        }
+    private fun addButton(
+        value: String,
+        action: () -> Unit
+    ) {
+        page.addView(
+            button(value, action),
+            LinearLayout.LayoutParams(-1, -2).apply {
+                setMargins(0, 6, 0, 6)
+            }
+        )
     }
 
-    private fun buildHome() {
+    private fun heading(value: String) {
+        page.addView(label(value, 16f, gold, true))
+    }
+
+    private fun showScreen(screen: String) {
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(22, 25, 22, 20)
             setBackgroundColor(dark)
         }
 
-        root.addView(makeText("♛", 54f, gold))
-        root.addView(makeText("APPLE KING", 29f, gold, true))
-        root.addView(
-            makeText("V2RAY PREMIUM CLIENT", 13f, Color.LTGRAY)
-        )
-
-        status = makeText(
-            "CONFIGURATION MANAGER READY",
-            14f,
-            gold,
-            true
-        )
-
-        configName = makeText(
-            "No configuration selected",
-            13f,
-            Color.LTGRAY
-        )
-
-        root.addView(status)
-        root.addView(configName)
-
-        root.addView(makeButton("＋  IMPORT CONFIGURATION") {
-            importConfiguration()
-        }, fullWidth())
-
-        root.addView(makeButton("▤  MY CONFIGURATIONS") {
-            showConfigurations()
-        }, fullWidth())
-
-        root.addView(makeButton("✕  DELETE SELECTED CONFIG") {
-            deleteSelected()
-        }, fullWidth())
-
-        root.addView(makeButton("CONNECT / VPN PERMISSION") {
-            requestVpnPermission()
-        }, fullWidth())
-
-        root.addView(makeButton("DISCONNECT") {
-            status.text = "NO ACTIVE ENGINE SESSION"
-            Toast.makeText(
-                this,
-                "The VPN engine has not yet been integrated.",
-                Toast.LENGTH_SHORT
-            ).show()
-        }, fullWidth())
-
-        root.addView(
-            makeText("QUICK ACTIONS", 14f, gold, true)
-        )
-
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
+        }
+
+        header.addView(label("♛", 38f, gold, true))
+        header.addView(label("APPLE KING", 25f, gold, true))
+        header.addView(label("V2RAY PREMIUM CLIENT", 12f, muted))
+
+        root.addView(header)
+
+        val scroll = ScrollView(this)
+
+        page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(18, 12, 18, 18)
+        }
+
+        scroll.addView(page)
+
+        root.addView(
+            scroll,
+            LinearLayout.LayoutParams(-1, 0, 1f)
+        )
+
+        when (screen) {
+            "HOME" -> home()
+            "SERVERS" -> servers()
+            "CONFIG" -> configurations()
+            "STATS" -> statistics()
+            "LOGS" -> logs()
+            "SETTINGS" -> settings()
+        }
+
+        val navigation = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(panel)
         }
 
-        val home = makeText("HOME", 13f, gold, true)
-        val config = makeText("CONFIG", 13f, Color.WHITE, true)
-        val settings = makeText("SETTINGS", 13f, Color.WHITE, true)
+        listOf(
+            "HOME", "SERVERS", "CONFIG",
+            "STATS", "LOGS", "SETTINGS"
+        ).forEach { tab ->
 
-        listOf(home, config, settings).forEach {
-            bar.addView(
-                it,
-                LinearLayout.LayoutParams(0, 68, 1f)
+            val item = label(
+                tab,
+                9f,
+                if (screen == tab) gold else Color.WHITE,
+                true
+            )
+
+            item.setOnClickListener {
+                showScreen(tab)
+            }
+
+            navigation.addView(
+                item,
+                LinearLayout.LayoutParams(0, 55, 1f)
             )
         }
 
-        home.setOnClickListener { buildHome() }
-        config.setOnClickListener { showConfigurations() }
-        settings.setOnClickListener { showSettings() }
-
-        root.addView(
-            bar,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                68
-            )
-        )
-
-        root.addView(
-            makeText(
-                "SECURE • PRIVATE • AUTHORIZED CONNECTIONS",
-                10f,
-                Color.GRAY
-            )
-        )
-
+        root.addView(navigation)
         setContentView(root)
-        updateSelectedDisplay()
     }
 
-    private fun importConfiguration() {
+    private fun home() {
+        heading("PREMIUM DASHBOARD")
+
+        val selected =
+            if (selectedIndex in configs.indices)
+                configs[selectedIndex].optString("name")
+            else "No configuration selected"
+
+        page.addView(label(selected, 17f, Color.WHITE, true))
+
+        page.addView(
+            label("VPN ENGINE NOT CONNECTED", 13f, gold, true)
+        )
+
+        addButton("＋ IMPORT CONFIGURATION") {
+            showImportOptions()
+        }
+
+        addButton("▤ MY CONFIGURATIONS") {
+            showScreen("CONFIG")
+        }
+
+        addButton("SERVER MANAGEMENT") {
+            showScreen("SERVERS")
+        }
+
+        addButton("CONNECT / VPN PERMISSION") {
+            requestVpnPermission()
+        }
+
+        addButton("DISCONNECT") {
+            addLog("Disconnect requested.")
+            Toast.makeText(
+                this,
+                "No active engine session.",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        heading("CONNECTION OVERVIEW")
+
+        page.addView(
+            label(
+                "Saved profiles: ${configs.size}\n" +
+                "Selected profile: $selected\n" +
+                "Engine: Awaiting integration\n" +
+                "Connection: Offline",
+                13f,
+                muted
+            )
+        )
+    }
+
+    private fun servers() {
+        heading("SERVER MANAGEMENT")
+
+        addButton("＋ ADD SERVER") {
+            showImportOptions()
+        }
+
+        if (configs.isEmpty()) {
+            page.addView(label("No servers saved yet.", 13f, muted))
+        }
+
+        configs.forEachIndexed { index, item ->
+
+            val selected = index == selectedIndex
+
+            addButton(
+                (if (selected) "✓ " else "") +
+                item.optString("name") + "\n" +
+                item.optString("protocol") + " • " +
+                item.optString("server") + ":" +
+                item.optString("port")
+            ) {
+                selectedIndex = index
+                saveConfigs()
+                addLog("Selected ${item.optString("name")}")
+                showScreen("SERVERS")
+            }
+        }
+    }
+
+    private fun configurations() {
+        heading("CONFIGURATION MANAGER")
+
+        addButton("IMPORT FROM FILE") {
+            importFile()
+        }
+
+        addButton("PASTE LINK / JSON") {
+            pasteConfig()
+        }
+
+        addButton("SCAN QR CODE") {
+            AlertDialog.Builder(this)
+                .setTitle("QR scanner")
+                .setMessage(
+                    "QR scanning will be added in a later update. " +
+                    "You can currently import files or paste configuration links."
+                )
+                .setPositiveButton("OK", null)
+                .show()
+        }
+
+        heading("SAVED CONFIGURATIONS")
+
+        if (configs.isEmpty()) {
+            page.addView(label("No configurations saved.", 13f, muted))
+        }
+
+        configs.forEachIndexed { index, item ->
+
+            addButton(
+                (if (index == selectedIndex) "✓ " else "") +
+                item.optString("name") + "\n" +
+                item.optString("protocol") + "\n" +
+                item.optString("server") + ":" +
+                item.optString("port")
+            ) {
+                selectedIndex = index
+                saveConfigs()
+                showConfigDetails(index)
+            }
+        }
+    }
+
+    private fun statistics() {
+        heading("TRAFFIC STATISTICS")
+
+        heading("DOWNLOAD SPEED")
+        page.addView(label("-- Mbps", 25f, gold, true))
+
+        heading("UPLOAD SPEED")
+        page.addView(label("-- Mbps", 25f, gold, true))
+
+        heading("SESSION DURATION")
+        page.addView(label("--", 22f, Color.WHITE))
+
+        heading("DATA TRANSFERRED")
+        page.addView(label("--", 22f, Color.WHITE))
+
+        page.addView(
+            label(
+                "Live statistics require the Xray engine and " +
+                "traffic monitor integration.",
+                12f,
+                muted
+            )
+        )
+    }
+
+    private fun logs() {
+        heading("CONNECTION LOGS")
+
+        addButton("CLEAR LOGS") {
+            logs.clear()
+            saveLogs()
+            showScreen("LOGS")
+        }
+
+        if (logs.isEmpty()) {
+            page.addView(label("No events recorded.", 13f, muted))
+        }
+
+        logs.asReversed().forEach {
+            page.addView(label(it, 11f, muted))
+        }
+    }
+
+    private fun settings() {
+        heading("APPLE KING SETTINGS")
+
+        page.addView(
+            label(
+                "Version: 1.1\n" +
+                "Theme: Black and Gold\n" +
+                "Saved profiles: ${configs.size}",
+                13f,
+                muted
+            )
+        )
+
+        val auto = prefs.getBoolean("auto_connect", false)
+
+        addButton("AUTO CONNECT: ${if (auto) "ON" else "OFF"}") {
+            prefs.edit()
+                .putBoolean("auto_connect", !auto)
+                .apply()
+
+            addLog("Auto-connect preference changed.")
+            showScreen("SETTINGS")
+        }
+
+        addButton("ABOUT APP") {
+            AlertDialog.Builder(this)
+                .setTitle("Apple King V2Ray")
+                .setMessage(
+                    "Premium V2Ray configuration manager.\n\n" +
+                    "Xray engine, QR scanner, DNS routing " +
+                    "and live statistics are under development."
+                )
+                .setPositiveButton("OK", null)
+                .show()
+        }
+
+        page.addView(
+            label(
+                "Auto-connect is currently a saved preference. " +
+                "It does not start a tunnel until engine integration is complete.",
+                12f,
+                muted
+            )
+        )
+    }
+
+    private fun showImportOptions() {
+        AlertDialog.Builder(this)
+            .setTitle("IMPORT CONFIGURATION")
+            .setItems(
+                arrayOf("Paste link or JSON", "Import file")
+            ) { _, choice ->
+                if (choice == 0) pasteConfig()
+                else importFile()
+            }
+            .show()
+    }
+
+    private fun pasteConfig() {
+        val input = EditText(this).apply {
+            hint = "Paste VLESS, VMess, Trojan, SS or JSON"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Paste configuration")
+            .setView(input)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("IMPORT") { _, _ ->
+                saveConfiguration(
+                    input.text.toString(),
+                    "Pasted profile"
+                )
+            }
+            .show()
+    }
+
+    private fun importFile() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
         }
 
-        startActivityForResult(intent, pickConfig)
+        startActivityForResult(intent, PICK_CONFIG)
+    }
+
+    private fun saveConfiguration(raw: String, fallback: String) {
+        try {
+            val parsed = ConfigParser.parse(raw)
+
+            val item = JSONObject().apply {
+                put("name", parsed.name.ifBlank { fallback })
+                put("protocol", parsed.protocol)
+                put("server", parsed.server)
+                put("port", parsed.port)
+                put("content", parsed.originalConfig)
+                put("imported_at", System.currentTimeMillis())
+            }
+
+            configs.add(item)
+            selectedIndex = configs.lastIndex
+
+            saveConfigs()
+            addLog("Imported ${parsed.protocol} profile.")
+
+            Toast.makeText(
+                this,
+                "Configuration imported.",
+                Toast.LENGTH_LONG
+            ).show()
+
+            showScreen("CONFIG")
+
+        } catch (e: Exception) {
+            AlertDialog.Builder(this)
+                .setTitle("Import failed")
+                .setMessage(e.message ?: "Invalid configuration")
+                .setPositiveButton("OK", null)
+                .show()
+        }
+    }
+
+    private fun showConfigDetails(index: Int) {
+        if (index !in configs.indices) return
+
+        val item = configs[index]
+
+        AlertDialog.Builder(this)
+            .setTitle(item.optString("name"))
+            .setMessage(
+                "Protocol: ${item.optString("protocol")}\n" +
+                "Server: ${item.optString("server")}\n" +
+                "Port: ${item.optString("port")}"
+            )
+            .setPositiveButton("CLOSE", null)
+            .setNeutralButton("DELETE") { _, _ ->
+                configs.removeAt(index)
+
+                if (selectedIndex == index) selectedIndex = -1
+                else if (selectedIndex > index) selectedIndex--
+
+                saveConfigs()
+                addLog("Configuration deleted.")
+                showScreen("CONFIG")
+            }
+            .setNegativeButton("SELECT") { _, _ ->
+                selectedIndex = index
+                saveConfigs()
+                showScreen("HOME")
+            }
+            .show()
+    }
+
+    private fun requestVpnPermission() {
+        if (selectedIndex !in configs.indices) {
+            Toast.makeText(
+                this,
+                "Select a configuration first.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        val intent = VpnService.prepare(this)
+
+        if (intent != null) {
+            startActivityForResult(intent, VPN_PERMISSION)
+        } else {
+            showPermissionNotice()
+        }
+    }
+
+    private fun showPermissionNotice() {
+        addLog("VPN permission available.")
+
+        AlertDialog.Builder(this)
+            .setTitle("VPN permission granted")
+            .setMessage(
+                "Android permission is ready. " +
+                "The Xray engine must still be integrated " +
+                "before a VPN connection can start."
+            )
+            .setPositiveButton("OK", null)
+            .show()
+    }
+
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?
+    ) {
+        super.onActivityResult(requestCode, resultCode, data)
+
+        if (requestCode == VPN_PERMISSION) {
+            if (resultCode == RESULT_OK) {
+                showPermissionNotice()
+            } else {
+                addLog("VPN permission denied.")
+                Toast.makeText(
+                    this,
+                    "VPN permission denied.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+
+        if (requestCode == PICK_CONFIG &&
+            resultCode == RESULT_OK
+        ) {
+            val uri: Uri = data?.data ?: return
+
+            try {
+                val content = contentResolver
+                    .openInputStream(uri)
+                    ?.bufferedReader()
+                    ?.use { it.readText() }
+                    ?: throw Exception("Cannot read file")
+
+                saveConfiguration(
+                    content,
+                    "Imported profile"
+                )
+
+            } catch (e: Exception) {
+                Toast.makeText(
+                    this,
+                    "Import failed: ${e.message}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
     }
 
     private fun loadConfigs() {
-        configs.clear()
-
         try {
             val saved = JSONArray(
                 prefs.getString("saved_configs", "[]")
@@ -206,14 +580,12 @@ class MainActivity : Activity() {
                 selectedIndex = -1
             }
         } catch (_: Exception) {
-            configs.clear()
             selectedIndex = -1
         }
     }
 
     private fun saveConfigs() {
         val array = JSONArray()
-
         configs.forEach { array.put(it) }
 
         prefs.edit()
@@ -222,171 +594,41 @@ class MainActivity : Activity() {
             .apply()
     }
 
-    private fun showConfigurations() {
-        if (configs.isEmpty()) {
-            AlertDialog.Builder(this)
-                .setTitle("My Configurations")
-                .setMessage("No configurations saved yet. Import a configuration file first.")
-                .setPositiveButton("IMPORT") { _, _ ->
-                    importConfiguration()
-                }
-                .setNegativeButton("CLOSE", null)
-                .show()
-            return
+    private fun addLog(message: String) {
+        val time = java.text.SimpleDateFormat(
+            "HH:mm:ss",
+            java.util.Locale.getDefault()
+        ).format(java.util.Date())
+
+        logs.add("$time  $message")
+
+        while (logs.size > 100) {
+            logs.removeAt(0)
         }
 
-        val labels = configs.mapIndexed { index, item ->
-            val name = item.optString("name", "Configuration ${index + 1}")
-            if (index == selectedIndex) "✓ $name" else name
-        }.toTypedArray()
-
-        AlertDialog.Builder(this)
-            .setTitle("MY CONFIGURATIONS")
-            .setItems(labels) { _, which ->
-                selectedIndex = which
-                saveConfigs()
-                updateSelectedDisplay()
-                Toast.makeText(
-                    this,
-                    "Configuration selected.",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-            .setPositiveButton("CLOSE", null)
-            .show()
+        saveLogs()
     }
 
-    private fun deleteSelected() {
-        if (selectedIndex !in configs.indices) {
-            Toast.makeText(
-                this,
-                "Select a configuration first.",
-                Toast.LENGTH_SHORT
-            ).show()
-            return
-        }
-
-        AlertDialog.Builder(this)
-            .setTitle("Delete configuration?")
-            .setMessage(
-                "Remove ${configs[selectedIndex].optString("name")} from saved configurations?"
-            )
-            .setNegativeButton("CANCEL", null)
-            .setPositiveButton("DELETE") { _, _ ->
-                configs.removeAt(selectedIndex)
-                selectedIndex = -1
-                saveConfigs()
-                updateSelectedDisplay()
-                Toast.makeText(
-                    this,
-                    "Configuration deleted.",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-            .show()
-    }
-
-    private fun updateSelectedDisplay() {
-        if (!::configName.isInitialized) return
-
-        configName.text =
-            if (selectedIndex in configs.indices) {
-                "Selected: ${configs[selectedIndex].optString("name")}"
-            } else {
-                "No configuration selected"
-            }
-    }
-
-    private fun showSettings() {
-        AlertDialog.Builder(this)
-            .setTitle("APPLE KING SETTINGS")
-            .setMessage(
-                "App: Apple King V2Ray\n" +
-                "Version: 1.0\n" +
-                "Theme: Black and Gold\n" +
-                "Saved configurations: ${configs.size}\n\n" +
-                "Connection engine: Not yet integrated."
-            )
-            .setPositiveButton("OK", null)
-            .show()
-    }
-
-    private fun requestVpnPermission() {
-        val intent = VpnService.prepare(this)
-
-        if (intent != null) {
-            startActivityForResult(intent, vpnPermission)
-        } else {
-            status.text = "VPN PERMISSION GRANTED"
-        }
-    }
-
-    override fun onActivityResult(
-        requestCode: Int,
-        resultCode: Int,
-        data: Intent?
-    ) {
-        super.onActivityResult(requestCode, resultCode, data)
-
-        if (requestCode == vpnPermission) {
-            status.text = if (resultCode == RESULT_OK) {
-                "VPN PERMISSION GRANTED"
-            } else {
-                "VPN PERMISSION DENIED"
-            }
-        }
-
-        if (requestCode == pickConfig && resultCode == RESULT_OK) {
-            val uri: Uri? = data?.data
-
-            if (uri != null) {
-                readConfiguration(uri)
-            }
-        }
-    }
-
-    private fun readConfiguration(uri: Uri) {
+    private fun loadLogs() {
         try {
-            val content = contentResolver.openInputStream(uri)
-                ?.bufferedReader()
-                ?.use { it.readText() }
-                ?: throw Exception("Cannot read selected file")
+            val saved = JSONArray(
+                prefs.getString("event_logs", "[]")
+            )
 
-            if (content.isBlank()) {
-                throw Exception("Configuration file is empty")
+            for (i in 0 until saved.length()) {
+                logs.add(saved.getString(i))
             }
-
-            val fileName = uri.lastPathSegment
-                ?.substringAfterLast('/')
-                ?.takeIf { it.isNotBlank() }
-                ?: "Configuration ${configs.size + 1}"
-
-            val item = JSONObject().apply {
-                put("name", fileName)
-                put("content", content)
-                put("imported_at", System.currentTimeMillis())
-            }
-
-            configs.add(item)
-            selectedIndex = configs.lastIndex
-
-            saveConfigs()
-            updateSelectedDisplay()
-
-            status.text = "CONFIGURATION SAVED"
-
-            Toast.makeText(
-                this,
-                "Configuration imported and saved.",
-                Toast.LENGTH_LONG
-            ).show()
-
-        } catch (e: Exception) {
-            Toast.makeText(
-                this,
-                "Import failed: ${e.message}",
-                Toast.LENGTH_LONG
-            ).show()
+        } catch (_: Exception) {
+            logs.clear()
         }
+    }
+
+    private fun saveLogs() {
+        val array = JSONArray()
+        logs.forEach { array.put(it) }
+
+        prefs.edit()
+            .putString("event_logs", array.toString())
+            .apply()
     }
 }
