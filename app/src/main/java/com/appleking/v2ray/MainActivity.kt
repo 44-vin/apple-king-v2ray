@@ -8,7 +8,6 @@ import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Typeface
 import android.view.Gravity
-import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -16,9 +15,9 @@ import android.net.Uri
 
 class MainActivity : Activity() {
 
-    private val gold = Color.rgb(230, 183, 76)
-    private val background = Color.rgb(10, 13, 23)
-    private val panel = Color.rgb(25, 30, 43)
+    private val goldColor = Color.rgb(230, 183, 76)
+    private val screenColor = Color.rgb(10, 13, 23)
+    private val panelColor = Color.rgb(25, 30, 43)
 
     private lateinit var status: TextView
     private lateinit var configName: TextView
@@ -47,7 +46,7 @@ class MainActivity : Activity() {
         onClick: () -> Unit
     ): TextView {
         return makeText(label, 16f, Color.WHITE, true).apply {
-            setBackgroundColor(panel)
+            setBackgroundColor(panelColor)
             isClickable = true
             isFocusable = true
             setOnClickListener { onClick() }
@@ -62,21 +61,19 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(24, 30, 24, 20)
-            setBackgroundColor(background)
+            setBackgroundColor(screenColor)
         }
 
-        val crown = makeText("♛", 58f, gold)
-        val title = makeText("APPLE KING", 30f, gold, true)
-        val subtitle = makeText(
-            "V2RAY PREMIUM CLIENT",
-            14f,
-            Color.LTGRAY
+        root.addView(makeText("♛", 58f, goldColor))
+        root.addView(makeText("APPLE KING", 30f, goldColor, true))
+        root.addView(
+            makeText("V2RAY PREMIUM CLIENT", 14f, Color.LTGRAY)
         )
 
         status = makeText(
             "READY TO CONFIGURE",
             16f,
-            gold,
+            goldColor,
             true
         )
 
@@ -86,76 +83,68 @@ class MainActivity : Activity() {
             Color.LTGRAY
         )
 
-        val importButton = makeButton("IMPORT CONFIGURATION") {
+        root.addView(status)
+        root.addView(configName)
+
+        root.addView(makeButton("IMPORT CONFIGURATION") {
             importConfiguration()
-        }
+        }, fullWidth())
 
-        val connectButton = makeButton("CONNECT / AUTHORIZE VPN") {
+        root.addView(makeButton("CONNECT / AUTHORIZE VPN") {
             requestVpnPermission()
-        }
+        }, fullWidth())
 
-        val disconnectButton = makeButton("DISCONNECT") {
+        root.addView(makeButton("DISCONNECT") {
             status.text = "NO ACTIVE ENGINE SESSION"
             Toast.makeText(
                 this,
-                "No VPN engine session is running.",
+                "No active VPN engine session.",
                 Toast.LENGTH_SHORT
             ).show()
-        }
+        }, fullWidth())
 
-        val actionsTitle = makeText(
-            "QUICK ACTIONS",
-            15f,
-            gold,
-            true
+        root.addView(
+            makeText("QUICK ACTIONS", 15f, goldColor, true)
         )
 
         val actionsBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setBackgroundColor(panel)
+            setBackgroundColor(panelColor)
             setPadding(4, 8, 4, 8)
         }
 
-        val homeAction = makeText("HOME", 13f, gold, true)
-        val configAction = makeText("CONFIG", 13f, Color.WHITE, true)
-        val settingsAction = makeText("SETTINGS", 13f, Color.WHITE, true)
+        val actions = listOf("HOME", "CONFIG", "SETTINGS")
 
-        homeAction.setOnClickListener {
-            status.text = "APPLE KING V2RAY READY"
+        actions.forEach { action ->
+            val item = makeText(
+                action,
+                13f,
+                if (action == "HOME") goldColor else Color.WHITE,
+                true
+            )
+
+            item.layoutParams = LinearLayout.LayoutParams(
+                0,
+                64,
+                1f
+            )
+
+            item.setOnClickListener {
+                when (action) {
+                    "HOME" -> status.text = "APPLE KING V2RAY READY"
+                    "CONFIG" -> importConfiguration()
+                    "SETTINGS" -> Toast.makeText(
+                        this,
+                        "Settings coming soon.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+
+            actionsBar.addView(item)
         }
 
-        configAction.setOnClickListener {
-            importConfiguration()
-        }
-
-        settingsAction.setOnClickListener {
-            Toast.makeText(
-                this,
-                "Settings will be added in the next stage.",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-
-        val actionParams = LinearLayout.LayoutParams(
-            0,
-            64,
-            1f
-        )
-
-        actionsBar.addView(homeAction, actionParams)
-        actionsBar.addView(configAction, actionParams)
-        actionsBar.addView(settingsAction, actionParams)
-
-        root.addView(crown)
-        root.addView(title)
-        root.addView(subtitle)
-        root.addView(status)
-        root.addView(configName)
-        root.addView(importButton, fullWidth())
-        root.addView(connectButton, fullWidth())
-        root.addView(disconnectButton, fullWidth())
-        root.addView(actionsTitle)
         root.addView(
             actionsBar,
             LinearLayout.LayoutParams(
@@ -200,11 +189,6 @@ class MainActivity : Activity() {
             startActivityForResult(intent, vpnPermission)
         } else {
             status.text = "VPN PERMISSION GRANTED"
-            Toast.makeText(
-                this,
-                "VPN permission is already granted.",
-                Toast.LENGTH_SHORT
-            ).show()
         }
     }
 
@@ -216,15 +200,10 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
 
         if (requestCode == vpnPermission) {
-            if (resultCode == RESULT_OK) {
-                status.text = "VPN PERMISSION GRANTED"
-                Toast.makeText(
-                    this,
-                    "Permission granted. VPN engine integration is next.",
-                    Toast.LENGTH_LONG
-                ).show()
+            status.text = if (resultCode == RESULT_OK) {
+                "VPN PERMISSION GRANTED"
             } else {
-                status.text = "VPN PERMISSION DENIED"
+                "VPN PERMISSION DENIED"
             }
         }
 
