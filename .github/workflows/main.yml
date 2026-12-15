@@ -27,6 +27,20 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Create library folder
+        run: mkdir -p app/libs
+
+      - name: Download Xray Android library
+        run: |
+          curl --fail --location --retry 3 \
+            -o app/libs/libXray.aar \
+            https://github.com/44-vin/apple-king-v2ray/releases/download/xray-engine-v1/libXray.aar
+
+      - name: Verify Xray library
+        run: |
+          test -s app/libs/libXray.aar
+          unzip -l app/libs/libXray.aar | head -20
+
       - name: Build APK
         run: gradle assembleDebug -Pandroid.useAndroidX=true
 
