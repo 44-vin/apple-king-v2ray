@@ -6,6 +6,7 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.net.VpnService
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Typeface
@@ -89,7 +90,6 @@ class MainActivity : Activity() {
     }
 
     private fun showScreen(screen: String) {
-
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(dark)
@@ -103,7 +103,6 @@ class MainActivity : Activity() {
         header.addView(label("♛", 38f, gold, true))
         header.addView(label("APPLE KING", 25f, gold, true))
         header.addView(label("V2RAY PREMIUM CLIENT", 12f, muted))
-
         root.addView(header)
 
         val scroll = ScrollView(this)
@@ -114,18 +113,14 @@ class MainActivity : Activity() {
         }
 
         scroll.addView(page)
-
-        root.addView(
-            scroll,
-            LinearLayout.LayoutParams(-1, 0, 1f)
-        )
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         when (screen) {
             "HOME" -> home()
             "SERVERS" -> servers()
             "CONFIG" -> configurations()
             "STATS" -> statistics()
-            "LOGS" -> logs()
+            "LOGS" -> showLogs()
             "SETTINGS" -> settings()
         }
 
@@ -134,27 +129,22 @@ class MainActivity : Activity() {
             setBackgroundColor(panel)
         }
 
-        listOf(
-            "HOME", "SERVERS", "CONFIG",
-            "STATS", "LOGS", "SETTINGS"
-        ).forEach { tab ->
+        listOf("HOME", "SERVERS", "CONFIG", "STATS", "LOGS", "SETTINGS")
+            .forEach { tab ->
+                val item = label(
+                    tab,
+                    9f,
+                    if (screen == tab) gold else Color.WHITE,
+                    true
+                )
 
-            val item = label(
-                tab,
-                9f,
-                if (screen == tab) gold else Color.WHITE,
-                true
-            )
+                item.setOnClickListener { showScreen(tab) }
 
-            item.setOnClickListener {
-                showScreen(tab)
+                navigation.addView(
+                    item,
+                    LinearLayout.LayoutParams(0, 55, 1f)
+                )
             }
-
-            navigation.addView(
-                item,
-                LinearLayout.LayoutParams(0, 55, 1f)
-            )
-        }
 
         root.addView(navigation)
         setContentView(root)
@@ -163,22 +153,20 @@ class MainActivity : Activity() {
     private fun home() {
         heading("PREMIUM DASHBOARD")
 
-        val selected =
-            if (selectedIndex in configs.indices)
-                configs[selectedIndex].optString("name")
-            else "No configuration selected"
+        val selected = if (selectedIndex in configs.indices) {
+            configs[selectedIndex].optString("name")
+        } else {
+            "No configuration selected"
+        }
 
         page.addView(label(selected, 17f, Color.WHITE, true))
-
-        page.addView(
-            label("VPN ENGINE NOT CONNECTED", 13f, gold, true)
-        )
+        page.addView(label("VPN STATUS: NOT CONNECTED", 13f, gold, true))
 
         addButton("＋ IMPORT CONFIGURATION") {
             showImportOptions()
         }
 
-        addButton("▤ MY CONFIGURATIONS") {
+        addButton("MY CONFIGURATIONS") {
             showScreen("CONFIG")
         }
 
@@ -186,17 +174,12 @@ class MainActivity : Activity() {
             showScreen("SERVERS")
         }
 
-        addButton("CONNECT / VPN PERMISSION") {
+        addButton("CONNECT TO VPN") {
             requestVpnPermission()
         }
 
-        addButton("DISCONNECT") {
-            addLog("Disconnect requested.")
-            Toast.makeText(
-                this,
-                "No active engine session.",
-                Toast.LENGTH_SHORT
-            ).show()
+        addButton("DISCONNECT VPN") {
+            stopVpn()
         }
 
         heading("CONNECTION OVERVIEW")
@@ -205,7 +188,6 @@ class MainActivity : Activity() {
             label(
                 "Saved profiles: ${configs.size}\n" +
                 "Selected profile: $selected\n" +
-                "Engine: Awaiting integration\n" +
                 "Connection: Offline",
                 13f,
                 muted
@@ -225,7 +207,6 @@ class MainActivity : Activity() {
         }
 
         configs.forEachIndexed { index, item ->
-
             val selected = index == selectedIndex
 
             addButton(
@@ -258,8 +239,8 @@ class MainActivity : Activity() {
             AlertDialog.Builder(this)
                 .setTitle("QR scanner")
                 .setMessage(
-                    "QR scanning will be added in a later update. " +
-                    "You can currently import files or paste configuration links."
+                    "QR scanning is not available yet. " +
+                    "Import a file or paste a configuration instead."
                 )
                 .setPositiveButton("OK", null)
                 .show()
@@ -272,7 +253,6 @@ class MainActivity : Activity() {
         }
 
         configs.forEachIndexed { index, item ->
-
             addButton(
                 (if (index == selectedIndex) "✓ " else "") +
                 item.optString("name") + "\n" +
@@ -304,15 +284,14 @@ class MainActivity : Activity() {
 
         page.addView(
             label(
-                "Live statistics require the Xray engine and " +
-                "traffic monitor integration.",
+                "Live statistics require traffic-monitor integration.",
                 12f,
                 muted
             )
         )
     }
 
-    private fun logs() {
+    private fun showLogs() {
         heading("CONNECTION LOGS")
 
         addButton("CLEAR LOGS") {
@@ -359,21 +338,12 @@ class MainActivity : Activity() {
                 .setTitle("Apple King V2Ray")
                 .setMessage(
                     "Premium V2Ray configuration manager.\n\n" +
-                    "Xray engine, QR scanner, DNS routing " +
-                    "and live statistics are under development."
+                    "Engine and live statistics must be tested " +
+                    "separately before use."
                 )
                 .setPositiveButton("OK", null)
                 .show()
         }
-
-        page.addView(
-            label(
-                "Auto-connect is currently a saved preference. " +
-                "It does not start a tunnel until engine integration is complete.",
-                12f,
-                muted
-            )
-        )
     }
 
     private fun showImportOptions() {
@@ -382,8 +352,7 @@ class MainActivity : Activity() {
             .setItems(
                 arrayOf("Paste link or JSON", "Import file")
             ) { _, choice ->
-                if (choice == 0) pasteConfig()
-                else importFile()
+                if (choice == 0) pasteConfig() else importFile()
             }
             .show()
     }
@@ -400,10 +369,7 @@ class MainActivity : Activity() {
             .setView(input)
             .setNegativeButton("CANCEL", null)
             .setPositiveButton("IMPORT") { _, _ ->
-                saveConfiguration(
-                    input.text.toString(),
-                    "Pasted profile"
-                )
+                saveConfiguration(input.text.toString(), "Pasted profile")
             }
             .show()
     }
@@ -488,33 +454,90 @@ class MainActivity : Activity() {
         if (selectedIndex !in configs.indices) {
             Toast.makeText(
                 this,
-                "Select a configuration first.",
+                "Import and select a configuration first.",
                 Toast.LENGTH_LONG
             ).show()
             return
         }
 
-        val intent = VpnService.prepare(this)
+        val permissionIntent = VpnService.prepare(this)
 
-        if (intent != null) {
-            startActivityForResult(intent, VPN_PERMISSION)
+        if (permissionIntent != null) {
+            startActivityForResult(permissionIntent, VPN_PERMISSION)
         } else {
             showPermissionNotice()
         }
     }
 
     private fun showPermissionNotice() {
-        addLog("VPN permission available.")
+        if (selectedIndex !in configs.indices) return
 
-        AlertDialog.Builder(this)
-            .setTitle("VPN permission granted")
-            .setMessage(
-                "Android permission is ready. " +
-                "The Xray engine must still be integrated " +
-                "before a VPN connection can start."
-            )
-            .setPositiveButton("OK", null)
-            .show()
+        val profile = configs[selectedIndex].optString("content")
+
+        if (profile.isBlank()) {
+            Toast.makeText(
+                this,
+                "Selected profile is empty.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        val intent = Intent(this, TunnelService::class.java).apply {
+            action = TunnelService.ACTION_START
+            putExtra(TunnelService.EXTRA_PROFILE, profile)
+        }
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+
+            addLog("VPN startup requested.")
+
+            Toast.makeText(
+                this,
+                "Starting Apple King VPN...",
+                Toast.LENGTH_LONG
+            ).show()
+
+        } catch (e: Exception) {
+            addLog("VPN startup failed: ${e.message}")
+
+            Toast.makeText(
+                this,
+                "VPN error: ${e.message}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun stopVpn() {
+        val intent = Intent(this, TunnelService::class.java).apply {
+            action = TunnelService.ACTION_STOP
+        }
+
+        try {
+            startService(intent)
+            addLog("VPN disconnect requested.")
+
+            Toast.makeText(
+                this,
+                "Disconnect requested.",
+                Toast.LENGTH_SHORT
+            ).show()
+
+        } catch (e: Exception) {
+            addLog("Disconnect failed: ${e.message}")
+
+            Toast.makeText(
+                this,
+                "Disconnect error: ${e.message}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     override fun onActivityResult(
@@ -529,6 +552,7 @@ class MainActivity : Activity() {
                 showPermissionNotice()
             } else {
                 addLog("VPN permission denied.")
+
                 Toast.makeText(
                     this,
                     "VPN permission denied.",
@@ -537,9 +561,7 @@ class MainActivity : Activity() {
             }
         }
 
-        if (requestCode == PICK_CONFIG &&
-            resultCode == RESULT_OK
-        ) {
+        if (requestCode == PICK_CONFIG && resultCode == RESULT_OK) {
             val uri: Uri = data?.data ?: return
 
             try {
@@ -549,10 +571,7 @@ class MainActivity : Activity() {
                     ?.use { it.readText() }
                     ?: throw Exception("Cannot read file")
 
-                saveConfiguration(
-                    content,
-                    "Imported profile"
-                )
+                saveConfiguration(content, "Imported profile")
 
             } catch (e: Exception) {
                 Toast.makeText(
@@ -579,6 +598,7 @@ class MainActivity : Activity() {
             if (selectedIndex !in configs.indices) {
                 selectedIndex = -1
             }
+
         } catch (_: Exception) {
             selectedIndex = -1
         }
@@ -618,6 +638,7 @@ class MainActivity : Activity() {
             for (i in 0 until saved.length()) {
                 logs.add(saved.getString(i))
             }
+
         } catch (_: Exception) {
             logs.clear()
         }
