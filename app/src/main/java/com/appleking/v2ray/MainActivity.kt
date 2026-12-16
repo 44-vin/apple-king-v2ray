@@ -1,272 +1,4 @@
 
-package com.appleking.v2ray
-
-import android.app.Activity
-import android.app.AlertDialog
-import android.content.Intent
-import android.net.VpnService
-import android.net.Uri
-import android.os.Build
-import android.os.Bundle
-import android.graphics.Color
-import android.graphics.Typeface
-import android.view.Gravity
-import android.widget.*
-import org.json.JSONArray
-import org.json.JSONObject
-
-class MainActivity : Activity() {
-
-    private val gold = Color.rgb(230, 183, 76)
-    private val dark = Color.rgb(10, 13, 23)
-    private val panel = Color.rgb(25, 30, 43)
-    private val muted = Color.LTGRAY
-
-    private val prefs by lazy {
-        getSharedPreferences("apple_king_configs", MODE_PRIVATE)
-    }
-
-    private val configs = mutableListOf<JSONObject>()
-    private val logs = mutableListOf<String>()
-
-    private var selectedIndex = -1
-    private lateinit var page: LinearLayout
-
-    companion object {
-        const val PICK_CONFIG = 200
-        const val VPN_PERMISSION = 100
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        loadConfigs()
-        loadLogs()
-        showScreen("HOME")
-    }
-
-    private fun label(
-        value: String,
-        size: Float = 14f,
-        color: Int = Color.WHITE,
-        bold: Boolean = false
-    ): TextView {
-        return TextView(this).apply {
-            text = value
-            textSize = size
-            setTextColor(color)
-            gravity = Gravity.CENTER
-            setPadding(12, 12, 12, 12)
-            if (bold) typeface = Typeface.DEFAULT_BOLD
-        }
-    }
-
-    private fun button(
-        value: String,
-        action: () -> Unit
-    ): TextView {
-        return label(value, 14f, Color.WHITE, true).apply {
-            setBackgroundColor(panel)
-            isClickable = true
-            isFocusable = true
-            minHeight = 58
-            setOnClickListener { action() }
-        }
-    }
-
-    private fun addButton(
-        value: String,
-        action: () -> Unit
-    ) {
-        page.addView(
-            button(value, action),
-            LinearLayout.LayoutParams(-1, -2).apply {
-                setMargins(0, 6, 0, 6)
-            }
-        )
-    }
-
-    private fun heading(value: String) {
-        page.addView(label(value, 16f, gold, true))
-    }
-
-    private fun showScreen(screen: String) {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(dark)
-        }
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-        }
-
-        header.addView(label("♛", 38f, gold, true))
-        header.addView(label("APPLE KING", 25f, gold, true))
-        header.addView(label("V2RAY PREMIUM CLIENT", 12f, muted))
-        root.addView(header)
-
-        val scroll = ScrollView(this)
-
-        page = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(18, 12, 18, 18)
-        }
-
-        scroll.addView(page)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        when (screen) {
-            "HOME" -> home()
-            "SERVERS" -> servers()
-            "CONFIG" -> configurations()
-            "STATS" -> statistics()
-            "LOGS" -> showLogs()
-            "SETTINGS" -> settings()
-        }
-
-        val navigation = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(panel)
-        }
-
-        listOf("HOME", "SERVERS", "CONFIG", "STATS", "LOGS", "SETTINGS")
-            .forEach { tab ->
-                val item = label(
-                    tab,
-                    9f,
-                    if (screen == tab) gold else Color.WHITE,
-                    true
-                )
-
-                item.setOnClickListener { showScreen(tab) }
-
-                navigation.addView(
-                    item,
-                    LinearLayout.LayoutParams(0, 55, 1f)
-                )
-            }
-
-        root.addView(navigation)
-        setContentView(root)
-    }
-
-    private fun home() {
-        heading("PREMIUM DASHBOARD")
-
-        val selected = if (selectedIndex in configs.indices) {
-            configs[selectedIndex].optString("name")
-        } else {
-            "No configuration selected"
-        }
-
-        page.addView(label(selected, 17f, Color.WHITE, true))
-        page.addView(label("VPN STATUS: NOT CONNECTED", 13f, gold, true))
-
-        addButton("＋ IMPORT CONFIGURATION") {
-            showImportOptions()
-        }
-
-        addButton("MY CONFIGURATIONS") {
-            showScreen("CONFIG")
-        }
-
-        addButton("SERVER MANAGEMENT") {
-            showScreen("SERVERS")
-        }
-
-        addButton("CONNECT TO VPN") {
-            requestVpnPermission()
-        }
-
-        addButton("DISCONNECT VPN") {
-            stopVpn()
-        }
-
-        heading("CONNECTION OVERVIEW")
-
-        page.addView(
-            label(
-                "Saved profiles: ${configs.size}\n" +
-                "Selected profile: $selected\n" +
-                "Connection: Offline",
-                13f,
-                muted
-            )
-        )
-    }
-
-    private fun servers() {
-        heading("SERVER MANAGEMENT")
-
-        addButton("＋ ADD SERVER") {
-            showImportOptions()
-        }
-
-        if (configs.isEmpty()) {
-            page.addView(label("No servers saved yet.", 13f, muted))
-        }
-
-        configs.forEachIndexed { index, item ->
-            val selected = index == selectedIndex
-
-            addButton(
-                (if (selected) "✓ " else "") +
-                item.optString("name") + "\n" +
-                item.optString("protocol") + " • " +
-                item.optString("server") + ":" +
-                item.optString("port")
-            ) {
-                selectedIndex = index
-                saveConfigs()
-                addLog("Selected ${item.optString("name")}")
-                showScreen("SERVERS")
-            }
-        }
-    }
-
-    private fun configurations() {
-        heading("CONFIGURATION MANAGER")
-
-        addButton("IMPORT FROM FILE") {
-            importFile()
-        }
-
-        addButton("PASTE LINK / JSON") {
-            pasteConfig()
-        }
-
-        addButton("SCAN QR CODE") {
-            AlertDialog.Builder(this)
-                .setTitle("QR scanner")
-                .setMessage(
-                    "QR scanning is not available yet. " +
-                    "Import a file or paste a configuration instead."
-                )
-                .setPositiveButton("OK", null)
-                .show()
-        }
-
-        heading("SAVED CONFIGURATIONS")
-
-        if (configs.isEmpty()) {
-            page.addView(label("No configurations saved.", 13f, muted))
-        }
-
-        configs.forEachIndexed { index, item ->
-            addButton(
-                (if (index == selectedIndex) "✓ " else "") +
-                item.optString("name") + "\n" +
-                item.optString("protocol") + "\n" +
-                item.optString("server") + ":" +
-                item.optString("port")
-            ) {
-                selectedIndex = index
-                saveConfigs()
-                showConfigDetails(index)
-            }
-        }
-    }
-
     private fun statistics() {
         heading("TRAFFIC STATISTICS")
 
@@ -369,7 +101,10 @@ class MainActivity : Activity() {
             .setView(input)
             .setNegativeButton("CANCEL", null)
             .setPositiveButton("IMPORT") { _, _ ->
-                saveConfiguration(input.text.toString(), "Pasted profile")
+                saveConfiguration(
+                    input.text.toString(),
+                    "Pasted profile"
+                )
             }
             .show()
     }
@@ -383,7 +118,10 @@ class MainActivity : Activity() {
         startActivityForResult(intent, PICK_CONFIG)
     }
 
-    private fun saveConfiguration(raw: String, fallback: String) {
+    private fun saveConfiguration(
+        raw: String,
+        fallback: String
+    ) {
         try {
             val parsed = ConfigParser.parse(raw)
 
@@ -411,11 +149,7 @@ class MainActivity : Activity() {
             showScreen("CONFIG")
 
         } catch (e: Exception) {
-            AlertDialog.Builder(this)
-                .setTitle("Import failed")
-                .setMessage(e.message ?: "Invalid configuration")
-                .setPositiveButton("OK", null)
-                .show()
+            showError("Import failed", e)
         }
     }
 
@@ -435,8 +169,11 @@ class MainActivity : Activity() {
             .setNeutralButton("DELETE") { _, _ ->
                 configs.removeAt(index)
 
-                if (selectedIndex == index) selectedIndex = -1
-                else if (selectedIndex > index) selectedIndex--
+                if (selectedIndex == index) {
+                    selectedIndex = -1
+                } else if (selectedIndex > index) {
+                    selectedIndex--
+                }
 
                 saveConfigs()
                 addLog("Configuration deleted.")
@@ -463,7 +200,10 @@ class MainActivity : Activity() {
         val permissionIntent = VpnService.prepare(this)
 
         if (permissionIntent != null) {
-            startActivityForResult(permissionIntent, VPN_PERMISSION)
+            startActivityForResult(
+                permissionIntent,
+                VPN_PERMISSION
+            )
         } else {
             showPermissionNotice()
         }
@@ -505,12 +245,7 @@ class MainActivity : Activity() {
 
         } catch (e: Exception) {
             addLog("VPN startup failed: ${e.message}")
-
-            Toast.makeText(
-                this,
-                "VPN error: ${e.message}",
-                Toast.LENGTH_LONG
-            ).show()
+            showError("VPN startup failed", e)
         }
     }
 
@@ -520,7 +255,12 @@ class MainActivity : Activity() {
         }
 
         try {
-            startService(intent)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+
             addLog("VPN disconnect requested.")
 
             Toast.makeText(
@@ -531,12 +271,7 @@ class MainActivity : Activity() {
 
         } catch (e: Exception) {
             addLog("Disconnect failed: ${e.message}")
-
-            Toast.makeText(
-                this,
-                "Disconnect error: ${e.message}",
-                Toast.LENGTH_LONG
-            ).show()
+            showError("Disconnect failed", e)
         }
     }
 
@@ -571,14 +306,13 @@ class MainActivity : Activity() {
                     ?.use { it.readText() }
                     ?: throw Exception("Cannot read file")
 
-                saveConfiguration(content, "Imported profile")
+                saveConfiguration(
+                    content,
+                    "Imported profile"
+                )
 
             } catch (e: Exception) {
-                Toast.makeText(
-                    this,
-                    "Import failed: ${e.message}",
-                    Toast.LENGTH_LONG
-                ).show()
+                showError("Import failed", e)
             }
         }
     }
@@ -588,6 +322,8 @@ class MainActivity : Activity() {
             val saved = JSONArray(
                 prefs.getString("saved_configs", "[]")
             )
+
+            configs.clear()
 
             for (i in 0 until saved.length()) {
                 configs.add(saved.getJSONObject(i))
@@ -599,14 +335,19 @@ class MainActivity : Activity() {
                 selectedIndex = -1
             }
 
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            configs.clear()
             selectedIndex = -1
+            addLog("Saved configurations could not be loaded.")
         }
     }
 
     private fun saveConfigs() {
         val array = JSONArray()
-        configs.forEach { array.put(it) }
+
+        configs.forEach {
+            array.put(it)
+        }
 
         prefs.edit()
             .putString("saved_configs", array.toString())
@@ -635,21 +376,55 @@ class MainActivity : Activity() {
                 prefs.getString("event_logs", "[]")
             )
 
+            logs.clear()
+
             for (i in 0 until saved.length()) {
                 logs.add(saved.getString(i))
             }
 
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             logs.clear()
         }
     }
 
     private fun saveLogs() {
         val array = JSONArray()
-        logs.forEach { array.put(it) }
+
+        logs.forEach {
+            array.put(it)
+        }
 
         prefs.edit()
             .putString("event_logs", array.toString())
             .apply()
+    }
+
+    private fun showError(
+        title: String,
+        error: Exception
+    ) {
+        val message = error.message
+            ?: error.javaClass.simpleName
+
+        try {
+            AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(message)
+                .setPositiveButton("OK", null)
+                .show()
+        } catch (_: Exception) {
+            Toast.makeText(
+                this,
+                "$title: $message",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+}
+Toast.makeText(
+            this,
+            "Apple King startup error: $errorMessage",
+            Toast.LENGTH_LONG
+        ).show()
     }
 }
